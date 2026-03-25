@@ -6,7 +6,7 @@ import {
 import { 
   LayoutDashboard, CheckSquare, LayoutList, Calendar, Users, 
   Settings, Folder, Search, Plus, X, LogOut, Check, AlertTriangle, Menu, 
-  MoreVertical, Edit2
+  UserPlus, Command, Inbox, ChevronRight, FileText
 } from "lucide-react";
 
 // ── palette & constants ────────────────────────────────────────────────
@@ -17,23 +17,21 @@ const PROJ_COLORS = ["#4f46e5", "#10b981", "#f59e0b", "#ec4899", "#3b82f6", "#8b
 const STATUSES = ["To Do", "In Progress", "In Review", "Done"];
 const STATUS_COLOR = { "To Do":"#64748b", "In Progress":"#3b82f6", "In Review":"#f59e0b", "Done":"#10b981" };
 const STATUS_BG    = { "To Do":"#f1f5f9", "In Progress":"#eff6ff", "In Review":"#fffbeb", "Done":"#ecfdf5" };
-const VIEWS = ["dashboard", "tasks", "board", "timeline", "team", "files", "settings"];
+const VIEWS = ["dashboard", "tasks", "board", "timeline", "team"];
 
 const VIEW_ICONS = { 
   dashboard: <LayoutDashboard size={18} />, 
   tasks: <CheckSquare size={18} />, 
   board: <LayoutList size={18} />, 
   timeline: <Calendar size={18} />, 
-  team: <Users size={18} />, 
-  files: <Folder size={18} />, 
-  settings: <Settings size={18} /> 
+  team: <Users size={18} />
 };
 const VIEW_LABELS = { 
   dashboard:"Dashboard", tasks:"Tasks", board:"Board", 
-  timeline:"Timeline", team:"Team", files:"Files", settings:"Settings" 
+  timeline:"Timeline", team:"Team"
 };
 
-let _id = 1000;
+let _id = Date.now();
 const uid = () => ++_id;
 const today = new Date();
 const fmt = (d: string | number | Date) => (d instanceof Date ? d : new Date(d)).toISOString().split("T")[0];
@@ -41,42 +39,25 @@ const daysAgo = (n: number) => fmt(new Date(+today - n*86400000));
 const daysAhead = (n: number) => fmt(new Date(+today + n*86400000));
 const isOverdue = (t: any) => t.dueDate && new Date(t.dueDate) < today && t.status !== "Done";
 
-// ── shared storage ──────────────────────────────────────────────────────
-const STORAGE_KEY = "projectos_pro_data_v1";
+// ── Shared Cloud Database Simulation ────────────────────────────────────
+const STORAGE_KEY = "projectos_notion_db_v1";
 
-const defaultData = (userId: number, userName: string) => ({
-  projects: [
-    { id:1, name:"Product Launch", color:PROJ_COLORS[0], description:"Q2 go-to-market strategy", status:"In Progress", startDate:daysAgo(20), endDate:daysAhead(30), ownerId:userId },
-    { id:2, name:"Marketing Campaign", color:PROJ_COLORS[1], description:"Brand awareness and socials", status:"Planning", startDate:daysAgo(10), endDate:daysAhead(20), ownerId:userId },
-  ],
-  tasks: [
-    { id:1, projectId:1, title:"Define core requirements", status:"Done", priority:"Critical", assigneeId:userId, tags:["strategy"], dueDate:daysAgo(10), startDate:daysAgo(15), subtasks:[{id:11,title:"Stakeholder interviews",done:true}], completedAt:daysAgo(9), description:"Gather all stakeholder requirements.", ownerId:userId },
-    { id:2, projectId:1, title:"Design UI kit & system", status:"In Review", priority:"High", assigneeId:userId, tags:["design"], dueDate:daysAhead(3), startDate:daysAgo(5), subtasks:[{id:21,title:"Color palette",done:true},{id:22,title:"Components setup",done:false}], completedAt:null, description:"", ownerId:userId },
-    { id:3, projectId:1, title:"Develop landing page", status:"In Progress", priority:"High", assigneeId:userId, tags:["dev"], dueDate:daysAhead(6), startDate:daysAgo(2), subtasks:[], completedAt:null, description:"", ownerId:userId },
-    { id:4, projectId:2, title:"Social media rollout", status:"Done", priority:"Medium", assigneeId:userId, tags:["social"], dueDate:daysAgo(3), startDate:daysAgo(8), subtasks:[], completedAt:daysAgo(3), description:"", ownerId:userId },
-    { id:5, projectId:2, title:"Email newsletter design", status:"In Progress", priority:"Medium", assigneeId:userId, tags:["email"], dueDate:daysAhead(2), startDate:daysAgo(1), subtasks:[{id:51,title:"Write copy",done:true},{id:52,title:"Design template",done:false}], completedAt:null, description:"", ownerId:userId },
-  ],
-  members: [{ id:userId, name:userName, role:"Product Owner", avatar:userName.slice(0,2).toUpperCase(), color:PROJ_COLORS[Math.floor(Math.random()*PROJ_COLORS.length)] }],
-  activities: [
-    { id:1, memberId:userId, action:"Created project", target:"Product Launch", projectId:1, time:daysAgo(20) },
-    { id:2, memberId:userId, action:"Completed task", target:"Define core requirements", projectId:1, time:daysAgo(9) },
-  ],
-  files: [
-    { id:1, projectId:1, name:"PRD_v2_Final.pdf", type:"pdf", size:"1.2 MB", uploadedBy:userId, date:daysAgo(14) },
-    { id:2, projectId:2, name:"Campaign_Assets.zip", type:"zip", size:"5.4 MB", uploadedBy:userId, date:daysAgo(7) },
-  ],
+const createEmptyDb = () => ({
+  projects: [], tasks: [], activities: []
 });
 
-function loadData() {
-  try { const d = localStorage.getItem(STORAGE_KEY); return d ? JSON.parse(d) : null; } catch { return null; }
+function loadDb() {
+  try { const d = localStorage.getItem(STORAGE_KEY); return d ? JSON.parse(d) : createEmptyDb(); } catch { return createEmptyDb(); }
 }
-function saveData(d: any) {
+function saveDb(d: any) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); } catch {}
 }
 
+const getUsers = () => JSON.parse(localStorage.getItem("pos_users") || "{}");
+
 // ── tiny components ────────────────────────────────────────────────────
 const Avatar = ({ m, size=32 }: any) => m ? (
-  <div style={{ width:size, height:size, borderRadius:"50%", background:m.color, display:"flex", alignItems:"center", justifyContent:"center", fontSize:size*.35, fontWeight:600, color:"#fff", flexShrink:0, border:"2px solid #fff", boxShadow:"0 2px 4px rgba(0,0,0,0.1)" }}>
+  <div title={m.name} style={{ width:size, height:size, borderRadius:"50%", background:m.color || "#4f46e5", display:"flex", alignItems:"center", justifyContent:"center", fontSize:size*.35, fontWeight:600, color:"#fff", flexShrink:0, border:"2px solid #fff", boxShadow:"0 2px 4px rgba(0,0,0,0.1)" }}>
     {m.avatar}
   </div>
 ) : null;
@@ -154,7 +135,7 @@ function AuthScreen({ onAuth }: any) {
     
     setLoading(true);
     setTimeout(() => {
-      const users = JSON.parse(localStorage.getItem("pos_users") || "{}");
+      const users = getUsers();
       if (mode === "login") {
         const u = users[form.email.toLowerCase()];
         if (!u) {
@@ -187,11 +168,11 @@ function AuthScreen({ onAuth }: any) {
     <div className="auth-bg" style={{ display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
       <div style={{ width:"100%", maxWidth:440 }}>
         <div style={{ textAlign:"center", marginBottom:36 }}>
-          <div style={{ width:64, height:64, borderRadius:16, background:"rgba(255,255,255,0.2)", backdropFilter:"blur(12px)", display:"inline-flex", alignItems:"center", justifyContent:"center", color:"#fff", marginBottom:16, border:"1px solid rgba(255,255,255,0.3)", boxShadow:"0 10px 25px rgba(0,0,0,0.1)" }}>
-            <LayoutDashboard size={32} />
+          <div style={{ width:64, height:64, borderRadius:16, background:"rgba(255,255,255,0.2)", backdropFilter:"blur(12px)", display:"inline-flex", alignItems:"center", justifyContent:"center", color:"#fff", marginBottom:16, border:"1px solid rgba(255,255,255,0.3)" }}>
+            <Command size={32} />
           </div>
-          <h1 style={{ color:"#fff", fontSize:32, fontWeight:800, letterSpacing:"-0.02em" }}>ProjectOS Pro</h1>
-          <p style={{ color:"rgba(255,255,255,0.8)", fontSize:15, marginTop:8 }}>The ultimate workspace for modern teams.</p>
+          <h1 style={{ color:"#fff", fontSize:32, fontWeight:800, letterSpacing:"-0.02em" }}>ProjectOS <span style={{fontWeight:300}}>Pro</span></h1>
+          <p style={{ color:"rgba(255,255,255,0.8)", fontSize:15, marginTop:8 }}>The ultimate collaborative workspace.</p>
         </div>
         
         <div className="glass" style={{ borderRadius:24, padding:"32px" }}>
@@ -238,37 +219,36 @@ function AuthScreen({ onAuth }: any) {
 // ══════════════════════════════════════════════════════════════════════
 export default function App() {
   const [user, setUser] = useState<any>(null);
-  const [data, setData] = useState<any>(null);
+  const [db, setDb] = useState<any>(null);
+
+  // Re-load DB periodically for real-time like experience across tabs
+  useEffect(() => {
+    if (!user) return;
+    const interval = setInterval(() => { setDb(loadDb()); }, 5000);
+    return () => clearInterval(interval);
+  }, [user]);
 
   const onAuth = (u: any) => {
     setUser(u);
-    const saved = loadData();
-    if (saved && saved.members?.find((m: any) => m.id === u.id)) {
-      setData(saved);
-    } else {
-      const nd = defaultData(u.id, u.name);
-      nd.members[0] = { ...nd.members[0], id: u.id, name: u.name, avatar: u.avatar, color: u.color };
-      setData(nd);
-      saveData(nd);
-    }
+    setDb(loadDb());
   };
 
-  const update = (fn: any) => {
-    setData((d: any) => {
-      const nd = fn(d);
-      saveData(nd);
-      return nd;
+  const updateDb = (fn: any) => {
+    setDb((currentDb: any) => {
+      const newDb = fn(currentDb);
+      saveDb(newDb);
+      return newDb;
     });
   };
 
-  if (!user || !data) return <AuthScreen onAuth={onAuth} />;
-  return <Platform user={user} data={data} update={update} onLogout={() => { setUser(null); setData(null); }} />;
+  if (!user || !db) return <AuthScreen onAuth={onAuth} />;
+  return <Platform user={user} db={db} updateDb={updateDb} onLogout={() => { setUser(null); setDb(null); }} />;
 }
 
 // ══════════════════════════════════════════════════════════════════════
 // PLATFORM
 // ══════════════════════════════════════════════════════════════════════
-function Platform({ user, data, update, onLogout }: any) {
+function Platform({ user, db, updateDb, onLogout }: any) {
   const [view, setView] = useState("dashboard");
   const [activePid, setAPid] = useState<number | null>(null);
   const [modal, setModal] = useState<any>(null);
@@ -278,20 +258,34 @@ function Platform({ user, data, update, onLogout }: any) {
   const [sort, setSort] = useState("dueDate");
   const [collapsed, setCol] = useState(false);
   const [dragTask, setDrag] = useState<any>(null);
-  const [showUser, setShowU] = useState(false);
 
-  const { projects = [], tasks = [], members = [], activities = [], files = [] } = data;
-  const proj = (id: number) => projects.find((p: any) => p.id === id);
-  const member = (id: number) => members.find((m: any) => m.id === id);
-  const pTasks = (pid: number) => tasks.filter((t: any) => t.projectId === pid);
+  // Dynamic Members & Filtering
+  const allUsersObj = getUsers();
+  const getMember = (id: number) => Object.values(allUsersObj).find((u: any) => u.id === id);
+
+  // User's Projects (Owner or Collaborator)
+  const myProjects = db.projects.filter((p: any) => p.ownerId === user.id || p.collaboratorIds?.includes(user.id));
+  const myProjectIds = myProjects.map((p: any) => p.id);
+  const myTasks = db.tasks.filter((t: any) => myProjectIds.includes(t.projectId));
+  const myActivities = db.activities.filter((a: any) => myProjectIds.includes(a.projectId));
+
+  const proj = (id: number) => myProjects.find((p: any) => p.id === id);
+  const pTasks = (pid: number) => myTasks.filter((t: any) => t.projectId === pid);
   const pct = (pid: number) => { 
     const pt = pTasks(pid); 
     return pt.length ? Math.round((pt.filter((t: any) => t.status === "Done").length / pt.length) * 100) : 0; 
   };
-  const me = members.find((m: any) => m.id === user.id) || members[0];
+
+  // Derive unique members involved in my projects
+  const involvedMemberIds = new Set<number>();
+  myProjects.forEach((p: any) => {
+    involvedMemberIds.add(p.ownerId);
+    if (p.collaboratorIds) p.collaboratorIds.forEach((id: number) => involvedMemberIds.add(id));
+  });
+  const myTeam = Array.from(involvedMemberIds).map(id => getMember(id)).filter(Boolean);
 
   const visTasks = useMemo(() => {
-    let t = activePid ? tasks.filter((t: any) => t.projectId === activePid) : tasks;
+    let t = activePid ? myTasks.filter((t: any) => t.projectId === activePid) : myTasks;
     if (fStatus !== "All") t = t.filter((x: any) => x.status === fStatus);
     if (fPri !== "All") t = t.filter((x: any) => x.priority === fPri);
     if (search) t = t.filter((x: any) => x.title.toLowerCase().includes(search.toLowerCase()));
@@ -302,10 +296,11 @@ function Platform({ user, data, update, onLogout }: any) {
       if (sort === "status") return STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status);
       return a.title.localeCompare(b.title);
     });
-  }, [tasks, activePid, fStatus, fPri, search, sort]);
+  }, [myTasks, activePid, fStatus, fPri, search, sort]);
 
+  // DB Mutations
   const saveTask = (form: any) => {
-    update((d: any) => {
+    updateDb((d: any) => {
       const ts = form.id ? d.tasks.map((t: any) => t.id === form.id ? { ...t, ...form } : t) : [...d.tasks, { ...form, id: uid(), ownerId: user.id }];
       const acts = form.id ? d.activities : [{ id: uid(), memberId: user.id, action: "Created task", target: form.title, projectId: form.projectId, time: fmt(today) }, ...d.activities];
       return { ...d, tasks: ts, activities: acts };
@@ -314,211 +309,287 @@ function Platform({ user, data, update, onLogout }: any) {
   };
   
   const delTask = (id: number) => { 
-    update((d: any) => ({ ...d, tasks: d.tasks.filter((t: any) => t.id !== id) })); 
+    updateDb((d: any) => ({ ...d, tasks: d.tasks.filter((t: any) => t.id !== id) })); 
     setModal(null); 
   };
   
-  const moveStatus = (tid: number, st: string) => update((d: any) => ({
+  const moveStatus = (tid: number, st: string) => updateDb((d: any) => ({
     ...d, 
     tasks: d.tasks.map((t: any) => t.id === tid ? { ...t, status: st, completedAt: st === "Done" ? fmt(today) : null } : t),
     activities: [{ id: uid(), memberId: user.id, action: `Moved to ${st}`, target: d.tasks.find((t: any) => t.id === tid)?.title, projectId: d.tasks.find((t: any) => t.id === tid)?.projectId, time: fmt(today) }, ...d.activities]
   }));
   
   const saveProj = (form: any) => { 
-    update((d: any) => form.id ? { ...d, projects: d.projects.map((p: any) => p.id === form.id ? { ...p, ...form } : p) } : { ...d, projects: [...d.projects, { ...form, id: uid(), ownerId: user.id }] }); 
+    updateDb((d: any) => {
+      if (form.id) {
+        return { ...d, projects: d.projects.map((p: any) => p.id === form.id ? { ...p, ...form } : p) };
+      } else {
+        return { 
+          ...d, 
+          projects: [...d.projects, { ...form, id: uid(), ownerId: user.id, collaboratorIds: [] }],
+          activities: [{ id: uid(), memberId: user.id, action: "Created project", target: form.name, projectId: null, time: fmt(today) }, ...d.activities]
+        };
+      }
+    }); 
     setModal(null); 
   };
   
   const delProj = (id: number) => { 
-    update((d: any) => ({ ...d, projects: d.projects.filter((p: any) => p.id !== id), tasks: d.tasks.filter((t: any) => t.projectId !== id) })); 
+    updateDb((d: any) => ({ ...d, projects: d.projects.filter((p: any) => p.id !== id), tasks: d.tasks.filter((t: any) => t.projectId !== id) })); 
     setModal(null); 
     setAPid(null); 
   };
+
+  const inviteMember = (pid: number, emailToInvite: string) => {
+    const targetUser = allUsersObj[emailToInvite.toLowerCase()];
+    if (!targetUser) return "User with this email is not registered yet.";
+    if (targetUser.id === user.id) return "You are already the owner.";
+    
+    updateDb((d: any) => {
+      const p = d.projects.find((pr:any) => pr.id === pid);
+      if (p && !p.collaboratorIds?.includes(targetUser.id)) {
+        p.collaboratorIds = [...(p.collaboratorIds || []), targetUser.id];
+      }
+      return { ...d };
+    });
+    return null; // Success
+  };
   
-  const openTask = (t: any) => setModal({ type: "task", data: t || { id: null, projectId: activePid || projects[0]?.id || null, title: "", status: "To Do", priority: "Medium", assigneeId: user.id, tags: [], dueDate: "", startDate: "", subtasks: [], description: "", completedAt: null } });
-  const openProj = (p: any) => setModal({ type: "project", data: p || { id: null, name: "", color: PROJ_COLORS[projects.length % PROJ_COLORS.length], description: "", status: "Planning", startDate: fmt(today), endDate: daysAhead(30) } });
+  const openTask = (t: any) => setModal({ type: "task", data: t || { id: null, projectId: activePid || myProjects[0]?.id || null, title: "", status: "To Do", priority: "Medium", assigneeId: user.id, tags: [], dueDate: "", startDate: "", subtasks: [], description: "", completedAt: null } });
+  const openProj = (p: any) => setModal({ type: "project", data: p || { id: null, name: "", color: PROJ_COLORS[myProjects.length % PROJ_COLORS.length], description: "", status: "Planning", startDate: fmt(today), endDate: daysAhead(30) } });
+  const openInvite = (p: any) => setModal({ type: "invite", data: p });
 
   // chart data computations
-  const statusData = STATUSES.map(s => ({ name: s, value: tasks.filter((t: any) => t.status === s).length }));
-  const priData = PRIORITIES.map(p => ({ name: p, value: tasks.filter((t: any) => t.priority === p).length }));
-  const burndown = Array.from({ length: 8 }, (_, i) => { const d = daysAgo(7 - i); return { date: d.slice(5).replace('-', '/'), done: tasks.filter((t: any) => t.completedAt && t.completedAt <= d).length }; });
-  const memberLoad = members.map((m: any) => ({ name: m.name.split(' ')[0], tasks: tasks.filter((t: any) => t.assigneeId === m.id).length, done: tasks.filter((t: any) => t.assigneeId === m.id && t.status === "Done").length }));
+  const statusData = STATUSES.map(s => ({ name: s, value: myTasks.filter((t: any) => t.status === s).length }));
+  const priData = PRIORITIES.map(p => ({ name: p, value: myTasks.filter((t: any) => t.priority === p).length }));
+  const burndown = Array.from({ length: 8 }, (_, i) => { const d = daysAgo(7 - i); return { date: d.slice(5).replace('-', '/'), done: myTasks.filter((t: any) => t.completedAt && t.completedAt <= d).length }; });
+  const memberLoad = myTeam.map((m: any) => ({ name: m.name.split(' ')[0], tasks: myTasks.filter((t: any) => t.assigneeId === m.id).length, done: myTasks.filter((t: any) => t.assigneeId === m.id && t.status === "Done").length }));
 
   return (
-    <div style={{ display:"flex", height:"100vh", background:"var(--bg-app)", overflow:"hidden" }}>
-      {/* ── Sidebar ── */}
-      <div style={{ width: collapsed ? 72 : 260, background:"var(--bg-sidebar)", borderRight:"1px solid var(--color-border)", display:"flex", flexDirection:"column", transition:"width 0.3s cubic-bezier(0.4, 0, 0.2, 1)", zIndex:10 }}>
-        <div style={{ padding:"20px 24px", display:"flex", alignItems:"center", justifyContent:"space-between", borderBottom:"1px solid var(--color-border)" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, overflow: "hidden" }}>
-             <div style={{ background: "var(--color-primary)", color: "#fff", padding: 6, borderRadius: 8 }}><LayoutDashboard size={20} /></div>
-             {!collapsed && <span style={{ fontWeight:800, fontSize:18, color:"var(--color-text-primary)", letterSpacing:"-0.5px" }}>ProjectOS</span>}
-          </div>
-          <button onClick={() => setCol(!collapsed)} style={{ color:"var(--color-text-secondary)" }}><Menu size={18} /></button>
-        </div>
+    <div style={{ display:"flex", height:"100vh", background:"#FAFAFA", overflow:"hidden", fontFamily:"var(--font-family)" }}>
+      {/* ── Notion-style Sidebar ── */}
+      <div style={{ width: collapsed ? 0 : 260, opacity: collapsed ? 0 : 1, background:"#F7F7F5", borderRight:"1px solid rgba(0,0,0,0.06)", display:"flex", flexDirection:"column", transition:"all 0.3s cubic-bezier(0.4, 0, 0.2, 1)", zIndex:10, overflow:"hidden" }}>
         
-        <div style={{ padding:"16px 12px", display:"flex", flexDirection:"column", gap:4 }}>
+        {/* Workspace Switcher */}
+        <div style={{ padding:"16px", display:"flex", alignItems:"center", gap:10, cursor:"pointer", transition:"background 0.2s" }} className="sidebar-hover">
+          <Avatar m={user} size={28} />
+          <div style={{ flex:1, overflow:"hidden" }}>
+             <div style={{ fontWeight:600, fontSize:14, color:"#37352F", whiteSpace:"nowrap", textOverflow:"ellipsis" }}>{user.name}'s Workspace</div>
+          </div>
+          <Menu size={16} color="#37352F" onClick={() => setCol(true)} />
+        </div>
+
+        {/* Global Views */}
+        <div style={{ padding:"10px 16px" }}>
+          <div onClick={() => openTask(null)} style={{ display:"flex", alignItems:"center", gap:8, color:"#37352F", fontWeight:500, fontSize:14, cursor:"pointer", padding:"8px 10px", borderRadius:6, marginBottom:16 }} className="sidebar-hover">
+            <Plus size={16} color="#37352F" /> New Task
+          </div>
           {VIEWS.map(v => (
-            <button key={v} onClick={() => { setView(v); if (v !== "tasks") setAPid(null); }} className="sidebar-btn" style={{ display:"flex", alignItems:"center", gap:12, padding:"12px 14px", borderRadius:10, background: view === v && !activePid ? "#eef2ff" : "transparent", color: view === v && !activePid ? "var(--color-primary)" : "var(--color-text-secondary)", fontWeight: view === v && !activePid ? 600 : 500, transition:"all 0.2s" }}>
-              {(VIEW_ICONS as any)[v]}
-              {!collapsed && <span>{(VIEW_LABELS as any)[v]}</span>}
+            <button key={v} onClick={() => { setView(v); if (v !== "tasks") setAPid(null); }} style={{ width:"100%", display:"flex", alignItems:"center", gap:12, padding:"8px 10px", borderRadius:6, background: view === v && !activePid ? "rgba(0,0,0,0.04)" : "transparent", color: "#37352F", fontWeight: view === v && !activePid ? 600 : 500, transition:"background 0.2s", fontSize:14, border:"none", cursor:"pointer", marginBottom:2 }}>
+              {(VIEW_ICONS as any)[v]} <span style={{ textTransform:"capitalize" }}>{(VIEW_LABELS as any)[v]}</span>
             </button>
           ))}
         </div>
         
-        {!collapsed && (
-          <>
-            <div style={{ padding:"16px 24px 8px", fontSize:11, color:"var(--color-text-secondary)", letterSpacing:"0.06em", fontWeight:700, textTransform:"uppercase" }}>Active Projects</div>
-            <div style={{ flex:1, overflowY:"auto", padding:"0 12px" }}>
-              {projects.map((p: any) => {
+        {/* Private Projects */}
+        <div style={{ flex:1, overflowY:"auto", padding:"16px 16px 0" }}>
+           <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:10, padding:"0 4px" }}>
+             <span style={{ fontSize:12, color:"#9CA3AF", fontWeight:600 }}>PRIVATE PROJECTS</span>
+             <Plus size={16} color="#9CA3AF" style={{cursor:"pointer"}} onClick={() => openProj(null)} />
+           </div>
+           
+           {myProjects.length === 0 ? (
+             <div style={{ padding:"12px 10px", fontSize:13, color:"#9CA3AF", fontStyle:"italic" }}>No projects yet.</div>
+           ) : (
+             myProjects.map((p: any) => {
                 const act = activePid === p.id;
                 return (
-                  <div key={p.id} onClick={() => { setAPid(p.id); setView("tasks"); }} style={{ padding:"10px 14px", cursor:"pointer", borderRadius:10, background: act ? "#eef2ff" : "transparent", marginBottom:4, transition:"background 0.2s" }}>
-                    <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:8 }}>
-                      <span style={{ width:10, height:10, borderRadius:"50%", background:p.color, flexShrink:0 }} />
-                      <span style={{ fontSize:14, fontWeight: act ? 600 : 500, color: act ? "var(--color-primary)" : "var(--color-text-primary)", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{p.name}</span>
-                    </div>
-                    <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-                      <ProgressBar value={pct(p.id)} color={p.color} height={4} />
-                      <span style={{ fontSize:11, color:"var(--color-text-secondary)", fontWeight:500 }}>{pct(p.id)}%</span>
-                    </div>
+                  <div key={p.id} onClick={() => { setAPid(p.id); setView("board"); }} style={{ padding:"8px 10px", cursor:"pointer", borderRadius:6, background: act ? "rgba(0,0,0,0.04)" : "transparent", marginBottom:2, transition:"background 0.2s", display:"flex", alignItems:"center", gap:10 }}>
+                    <span style={{ width:10, height:10, borderRadius:2, background:p.color, flexShrink:0 }} />
+                    <span style={{ fontSize:14, fontWeight: act ? 600 : 500, color: "#37352F", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", flex:1 }}>{p.name}</span>
                   </div>
                 );
-              })}
-              <button onClick={() => openProj(null)} style={{ margin:"8px 0", width:"100%", fontSize:13, color:"var(--color-text-secondary)", background:"transparent", border:"1px dashed var(--color-border)", borderRadius:10, padding:"10px", cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", gap:6, fontWeight:500 }}>
-                <Plus size={16} /> New Project
-              </button>
-            </div>
-          </>
-        )}
+              })
+           )}
+        </div>
+
+        {/* Footer Account */}
+        <div style={{ padding:"16px", borderTop:"1px solid rgba(0,0,0,0.06)", cursor:"pointer" }} className="sidebar-hover" onClick={onLogout}>
+           <div style={{ display:"flex", alignItems:"center", gap:10, color:"#DC2626", fontWeight:500, fontSize:14 }}>
+              <LogOut size={16} /> Sign out
+           </div>
+        </div>
+      </div>
+
+      {/* ── Main Canvas (Notion-style) ── */}
+      <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", position:"relative", background:"#FFFFFF" }}>
         
-        <div style={{ padding:"16px", borderTop:"1px solid var(--color-border)", position:"relative" }}>
-          <div onClick={() => setShowU(!showUser)} style={{ display:"flex", alignItems:"center", gap:12, cursor:"pointer", padding:"8px", borderRadius:12, transition:"background 0.2s", background: showUser ? "#f1f5f9" : "transparent" }}>
-            <Avatar m={me} size={36} />
-            {!collapsed && (
-              <div style={{ minWidth:0, flex:1 }}>
-                <div style={{ fontSize:14, fontWeight:600, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{me?.name}</div>
-                <div style={{ fontSize:12, color:"var(--color-text-secondary)" }}>{me?.role}</div>
-              </div>
-            )}
+        {/* Topbar / Breadcrumbs */}
+        <div style={{ padding:"16px 32px", display:"flex", alignItems:"center", justifyContent:"space-between", zIndex:5, minHeight:60 }}>
+          <div style={{ display:"flex", alignItems:"center", gap:10, color:"#37352F" }}>
+            {collapsed && <Menu size={20} style={{cursor:"pointer"}} onClick={() => setCol(false)} />}
+            <div style={{ fontSize:14, display:"flex", alignItems:"center", gap:8, fontWeight:500 }}>
+              <span>{user.name}'s Workspace</span>
+              <span style={{ color:"#9CA3AF" }}>/</span>
+              <span>{activePid ? proj(activePid)?.name : (VIEW_LABELS as any)[view]}</span>
+            </div>
           </div>
-          {showUser && (
-            <div className="glass-card" style={{ position:"absolute", bottom:76, left:16, width: collapsed ? 200 : "calc(100% - 32px)", overflow:"hidden", zIndex:20 }}>
-              <div style={{ padding:"16px", borderBottom:"1px solid var(--color-border)" }}>
-                <div style={{ fontWeight:600, fontSize:14 }}>{me?.name}</div>
-                <div style={{ fontSize:12, color:"var(--color-text-secondary)", marginTop:2 }}>{user.email}</div>
-              </div>
-              <button onClick={onLogout} style={{ width:"100%", padding:"12px 16px", background:"transparent", textAlign:"left", fontSize:14, color:"#dc2626", fontWeight:500, display:"flex", alignItems:"center", gap:8 }}>
-                <LogOut size={16} /> Sign out
+          
+          <div style={{ display:"flex", alignItems:"center", gap:16 }}>
+            {activePid && (
+              <button className="btn" style={{ padding:"8px 14px", background:"transparent", border:"1px solid var(--color-border)", borderRadius:8, fontSize:13, color:"#37352F", display:"flex", alignItems:"center", gap:6 }} onClick={() => openInvite(proj(activePid))}>
+                 <UserPlus size={16} /> Share
               </button>
+            )}
+            <div style={{ position:"relative" }}>
+              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search..." style={{ padding:"8px 14px 8px 36px", borderRadius:8, border:"1px solid rgba(0,0,0,0.1)", background:"#FAFAFA", fontSize:13, width:200 }} />
+              <Search size={16} style={{ position:"absolute", left:12, top:9, color:"#9CA3AF" }} />
             </div>
-          )}
+          </div>
+        </div>
+
+        {/* Dynamic Content Canvas */}
+        <div style={{ flex:1, overflowY:"auto", padding:"40px" }}>
+          <div style={{ maxWidth: 1000, margin: "0 auto" }}>
+            
+            {/* Header Area (Like Notion Page Title) */}
+            <div style={{ marginBottom:48 }}>
+               {activePid && <div style={{ fontSize:48, marginBottom:16 }}>{proj(activePid)?.name.charAt(0)}</div>} 
+               <h1 style={{ fontSize: 36, fontWeight:800, color:"#37352F", letterSpacing:"-0.02em", marginBottom:8 }}>
+                  {activePid ? proj(activePid)?.name : (VIEW_LABELS as any)[view]}
+               </h1>
+               {activePid && <p style={{ fontSize:16, color:"#787774", fontWeight:400 }}>{proj(activePid)?.description}</p>}
+               {activePid && myTasks.filter((t:any)=>t.projectId === activePid).length > 0 && (
+                 <div style={{ display:"flex", alignItems:"center", gap:12, marginTop:24 }}>
+                    <Avatar m={getMember(proj(activePid)?.ownerId)} size={24} />
+                    {proj(activePid)?.collaboratorIds?.map((id:number) => <Avatar key={id} m={getMember(id)} size={24} />)}
+                 </div>
+               )}
+            </div>
+
+            {/* Empty State vs Real View */}
+            {view === "dashboard" && !activePid && myProjects.length === 0 ? (
+               <EmptyState type="workspace" onAction={() => openProj(null)} />
+            ) : view === "dashboard" && !activePid ? (
+               <DashView tasks={myTasks} projects={myProjects} activities={myActivities} statusData={statusData} priData={priData} burndown={burndown} memberLoad={memberLoad} pct={pct} pTasks={pTasks} proj={proj} getMember={getMember} openProj={openProj} CTip={CTip} />
+            ) : (view === "tasks" || activePid && view !== "board") ? (
+               myTasks.length === 0 ? <EmptyState type="tasks" onAction={() => openTask(null)} /> : 
+               <TasksView tasks={visTasks} projects={myProjects} fStatus={fStatus} setFS={setFS} fPri={fPri} setFP={setFP} sort={sort} setSort={setSort} isOverdue={isOverdue} getMember={getMember} proj={proj} openTask={openTask} moveStatus={moveStatus} activePid={activePid} />
+            ) : view === "board" ? (
+               <BoardView tasks={activePid ? myTasks.filter((t: any) => t.projectId === activePid) : myTasks} getMember={getMember} openTask={openTask} moveStatus={moveStatus} dragTask={dragTask} setDrag={setDrag} isOverdue={isOverdue} activePid={activePid} />
+            ) : view === "team" ? (
+               <TeamView members={myTeam} tasks={myTasks} activities={myActivities} proj={proj} getMember={getMember} />
+            ) : null}
+            
+          </div>
         </div>
       </div>
 
-      {/* ── Main ── */}
-      <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", position:"relative" }}>
-        {/* topbar */}
-        <div className="glass" style={{ padding:"16px 32px", borderBottom:"1px solid var(--color-border)", display:"flex", alignItems:"center", gap:16, zIndex:5 }}>
-          <div style={{ flex:1 }}>
-            <h2 style={{ fontSize:20, fontWeight:700 }}>{activePid ? proj(activePid)?.name : (VIEW_LABELS as any)[view]}</h2>
-            {activePid && <div style={{ fontSize:13, color:"var(--color-text-secondary)", marginTop:4 }}>{pTasks(activePid).length} tasks · {pct(activePid)}% completion rate</div>}
-          </div>
-          {(view === "tasks" || view === "board" || activePid) && (
-            <div style={{ position:"relative", width:240 }}>
-              <Search size={16} style={{ position:"absolute", left:12, top:10, color:"#94a3b8" }} />
-              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search tasks…" style={{ paddingLeft:36, borderRadius:20, background:"#f8fafc" }} />
-            </div>
-          )}
-          {(view === "tasks" || view === "board" || activePid) && <button className="btn btn-primary" onClick={() => openTask(null)}><Plus size={16} /> Create Task</button>}
-          {view === "dashboard" && !activePid && <button className="btn btn-primary" onClick={() => openProj(null)}><Plus size={16} /> Create Project</button>}
-        </div>
-
-        {/* content */}
-        <div style={{ flex:1, overflowY:"auto", padding:"32px" }}>
-          <div style={{ maxWidth: 1400, margin: "0 auto" }}>
-            {view === "dashboard" && !activePid && <DashView tasks={tasks} projects={projects} members={members} activities={activities} statusData={statusData} priData={priData} burndown={burndown} memberLoad={memberLoad} pct={pct} pTasks={pTasks} proj={proj} member={member} openProj={openProj} CTip={CTip} />}
-            {(view === "tasks" || activePid) && <TasksView tasks={visTasks} projects={projects} members={members} fStatus={fStatus} setFS={setFS} fPri={fPri} setFP={setFP} sort={sort} setSort={setSort} isOverdue={isOverdue} member={member} proj={proj} openTask={openTask} moveStatus={moveStatus} activePid={activePid} />}
-            {view === "board" && <BoardView tasks={activePid ? tasks.filter((t: any) => t.projectId === activePid) : tasks} member={member} openTask={openTask} moveStatus={moveStatus} dragTask={dragTask} setDrag={setDrag} isOverdue={isOverdue} />}
-            {view === "settings" && <SettingsView projects={projects} openProj={openProj} delProj={delProj} pct={pct} pTasks={pTasks} user={user} me={me} />}
-            {/* Omitted other views for brevity in writing, but core flow is there */}
-          </div>
-        </div>
-      </div>
-
-      {modal?.type === "task" && <TaskModal data={modal.data} projects={projects} members={members} onSave={saveTask} onDelete={delTask} onClose={() => setModal(null)} />}
+      {modal?.type === "task" && <TaskModal data={modal.data} projects={myProjects} members={myTeam} onSave={saveTask} onDelete={delTask} onClose={() => setModal(null)} />}
       {modal?.type === "project" && <ProjModal data={modal.data} onSave={saveProj} onDelete={delProj} onClose={() => setModal(null)} />}
+      {modal?.type === "invite" && <InviteModal project={modal.data} onInvite={inviteMember} onClose={() => setModal(null)} members={myTeam} getMember={getMember} />}
+      
+      <style dangerouslySetInnerHTML={{__html: `
+        .sidebar-hover:hover { background: rgba(0,0,0,0.04) !important; }
+        .empty-dash { border: 1px dashed rgba(0,0,0,0.15); border-radius: 12px; padding: 60px 40px; text-align: center; }
+      `}} />
     </div>
   );
 }
 
 // ══════════════════════════════════════════════════════════════════════
-// VIEWS & MODALS
+// VIEWS & EMPTY STATES
 // ══════════════════════════════════════════════════════════════════════
-function DashView({ tasks, projects, activities, statusData, priData, burndown, memberLoad, pct, pTasks, proj, member, openProj, CTip }: any) {
+function EmptyState({ type, onAction }: any) {
+  if (type === "workspace") {
+    return (
+      <div className="empty-dash">
+         <div style={{ background:"#F7F7F5", width:80, height:80, borderRadius:"50%", display:"flex", alignItems:"center", justifyContent:"center", margin:"0 auto 24px" }}>
+            <Folder size={32} color="#9CA3AF" />
+         </div>
+         <h2 style={{ fontSize:24, fontWeight:700, color:"#37352F", marginBottom:12 }}>Your workspace is empty</h2>
+         <p style={{ color:"#787774", fontSize:15, maxWidth:400, margin:"0 auto 32px", lineHeight:1.5 }}>
+           Welcome to ProjectOS Pro. Get started by creating your first project and inviting your team members to collaborate.
+         </p>
+         <button className="btn btn-primary" style={{ padding:"12px 24px", fontSize:15, borderRadius:8 }} onClick={onAction}>
+           <Plus size={18} /> Create a new project
+         </button>
+      </div>
+    );
+  }
+  return (
+    <div className="empty-dash" style={{ padding:"40px" }}>
+      <CheckSquare size={32} color="#9CA3AF" style={{ margin:"0 auto 16px" }} />
+      <h3 style={{ fontSize:18, fontWeight:600, color:"#37352F", marginBottom:16 }}>No tasks here yet</h3>
+      <button className="btn" style={{ border:"1px solid var(--color-border)", color:"#37352F" }} onClick={onAction}>
+         <Plus size={16} /> Create Task
+      </button>
+    </div>
+  );
+}
+
+function DashView({ tasks, projects, activities, statusData, priData, burndown, memberLoad, pct, pTasks, proj, getMember, openProj, CTip }: any) {
   const done = tasks.filter((t: any) => t.status === "Done").length;
   const ov = tasks.filter((t: any) => isOverdue(t)).length;
   
   return (
     <div>
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(240px, 1fr))", gap:20, marginBottom:32 }}>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(200px, 1fr))", gap:20, marginBottom:40 }}>
         {[
-          ["Projects", projects.length, "#4f46e5", <Folder size={24} color="#4f46e5" />], 
-          ["Total Tasks", tasks.length, "#0f172a", <CheckSquare size={24} color="#0f172a" />], 
-          ["Completed", `${done}`, "#10b981", <Check size={24} color="#10b981" />], 
-          ["Overdue", ov, ov > 0 ? "#ef4444" : "#10b981", <AlertTriangle size={24} color={ov > 0 ? "#ef4444" : "#10b981"} />]
+          ["Projects", projects.length, "#4f46e5", <Folder size={20} color="#4f46e5" />], 
+          ["Total Tasks", tasks.length, "#0f172a", <CheckSquare size={20} color="#0f172a" />], 
+          ["Completed", `${done}`, "#10b981", <Check size={20} color="#10b981" />]
         ].map(([l, v, c, i]: any) => (
-          <div key={l} className="glass-card" style={{ padding:"24px", display:"flex", alignItems:"center", gap:20 }}>
-            <div style={{ background: `${c}15`, padding:14, borderRadius:16 }}>{i}</div>
-            <div>
-              <div style={{ fontSize:13, color:"var(--color-text-secondary)", marginBottom:4, fontWeight:600, textTransform:"uppercase" }}>{l}</div>
-              <div style={{ fontSize:32, fontWeight:800, color:c, lineHeight:1 }}>{v}</div>
+          <div key={l} style={{ padding:"24px", display:"flex", flexDirection:"column", gap:16, border:"1px solid rgba(0,0,0,0.06)", borderRadius:12 }}>
+            <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+               {i} <span style={{ fontSize:13, color:"#787774", fontWeight:600, textTransform:"uppercase" }}>{l}</span>
             </div>
+            <div style={{ fontSize:36, fontWeight:800, color:c, lineHeight:1 }}>{v}</div>
           </div>
         ))}
       </div>
       
       <div style={{ display:"grid", gridTemplateColumns:"2fr 1fr", gap:24, marginBottom:24 }}>
-        <div className="glass-card" style={{ padding:"24px" }}>
-          <h3 style={{ fontSize:15, marginBottom:20 }}>Velocity (Last 7 Days)</h3>
+        <div style={{ padding:"24px", border:"1px solid rgba(0,0,0,0.06)", borderRadius:12 }}>
+          <h3 style={{ fontSize:15, marginBottom:20, fontWeight:600, color:"#37352F" }}>Completion Velocity</h3>
           <div style={{ height: 260 }}>
+            {tasks.length > 0 ? (
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={burndown}>
                 <defs>
                   <linearGradient id="colorDone" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.3}/>
+                    <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.2}/>
                     <stop offset="95%" stopColor="#4f46e5" stopOpacity={0}/>
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{fontSize:12, fill:"#64748b", dy: 10}} />
-                <YAxis axisLine={false} tickLine={false} tick={{fontSize:12, fill:"#64748b"}} />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F3F4F6" />
+                <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{fontSize:12, fill:"#9CA3AF", dy: 10}} />
+                <YAxis axisLine={false} tickLine={false} tick={{fontSize:12, fill:"#9CA3AF"}} />
                 <Tooltip content={<CTip />} />
-                <Area type="monotone" dataKey="done" stroke="#4f46e5" strokeWidth={3} fillOpacity={1} fill="url(#colorDone)" name="Tasks Completed" />
+                <Area type="monotone" dataKey="done" stroke="#4f46e5" strokeWidth={3} fillOpacity={1} fill="url(#colorDone)" />
               </AreaChart>
             </ResponsiveContainer>
+            ) : <EmptyState type="tasks" onAction={() => window.alert("Add tasks first!")} />}
           </div>
         </div>
         
-        <div className="glass-card" style={{ padding:"24px", display:"flex", flexDirection:"column" }}>
-          <h3 style={{ fontSize:15, marginBottom:20 }}>Task Distribution</h3>
-          <div style={{ height: 160, flexShrink:0 }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={statusData} dataKey="value" cx="50%" cy="50%" innerRadius={45} outerRadius={70} stroke="none" paddingAngle={5}>
-                  {statusData.map((e: any, i: number) => <Cell key={i} fill={(STATUS_COLOR as any)[e.name]} />)}
-                </Pie>
-                <Tooltip content={<CTip />} />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-          <div style={{ marginTop:24 }}>
-            {statusData.map((d: any, i: number) => (
-              <div key={i} style={{ display:"flex", alignItems:"center", gap:10, marginBottom:10 }}>
-                <span style={{ width:10, height:10, borderRadius:"50%", background:(STATUS_COLOR as any)[d.name] }} />
-                <span style={{ fontSize:13, flex:1, color:"var(--color-text-secondary)", fontWeight:500 }}>{d.name}</span>
-                <span style={{ fontSize:14, fontWeight:700 }}>{d.value}</span>
-              </div>
-            ))}
+        <div style={{ padding:"24px", border:"1px solid rgba(0,0,0,0.06)", borderRadius:12 }}>
+          <h3 style={{ fontSize:15, marginBottom:20, fontWeight:600, color:"#37352F" }}>Recent Activity</h3>
+          <div style={{ display:"flex", flexDirection:"column", gap:16, flex:1, overflowY:"auto" }}>
+            {activities.length === 0 && <div style={{ fontSize:13, color:"#9CA3AF" }}>No activities yet.</div>}
+            {activities.slice(0, 6).map((a: any) => {
+              const m = getMember(a.memberId);
+              return (
+                <div key={a.id} style={{ display:"flex", gap:12, alignItems:"flex-start" }}>
+                  <Avatar m={m} size={28} />
+                  <div>
+                     <p style={{ fontSize:13, color:"#37352F" }}><b>{m?.name.split(' ')[0]}</b> {a.action}</p>
+                     <p style={{ fontSize:14, fontWeight:500, color:"#0F172A", marginTop:2 }}>{a.target}</p>
+                     <p style={{ fontSize:11, color:"#9CA3AF", marginTop:4 }}>{a.time}</p>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -526,49 +597,44 @@ function DashView({ tasks, projects, activities, statusData, priData, burndown, 
   );
 }
 
-function TasksView({ tasks, fStatus, setFS, fPri, setFP, sort, setSort, isOverdue, member, proj, openTask, moveStatus, activePid }: any) {
+function TasksView({ tasks, fStatus, setFS, fPri, setFP, sort, setSort, isOverdue, getMember, proj, openTask, moveStatus, activePid }: any) {
   return (
     <div style={{ display:"flex", flexDirection:"column", height:"100%" }}>
       <div style={{ display:"flex", gap:16, marginBottom:24, flexWrap:"wrap" }}>
-        <div style={{ display:"flex", background:"#fff", padding:4, borderRadius:12, border:"1px solid var(--color-border)" }}>
+        <div style={{ display:"flex", background:"#F7F7F5", padding:4, borderRadius:8, border:"1px solid rgba(0,0,0,0.06)" }}>
           {["All", ...STATUSES].map((s: string) => (
-            <button key={s} onClick={() => setFS(s)} style={{ padding:"6px 14px", borderRadius:8, fontSize:13, fontWeight:600, color: fStatus === s ? "#fff" : "#64748b", background: fStatus === s ? "var(--color-primary)" : "transparent", transition:"all 0.2s" }}>
+            <button key={s} onClick={() => setFS(s)} style={{ padding:"6px 14px", borderRadius:6, fontSize:13, fontWeight:600, color: fStatus === s ? "#000" : "#787774", background: fStatus === s ? "#fff" : "transparent", boxShadow: fStatus === s ? "0 1px 2px rgba(0,0,0,0.05)" : "none", transition:"all 0.2s" }}>
               {s}
-            </button>
-          ))}
-        </div>
-        <div style={{ display:"flex", background:"#fff", padding:4, borderRadius:12, border:"1px solid var(--color-border)" }}>
-           {["All", ...PRIORITIES].map((p: string) => (
-            <button key={p} onClick={() => setFP(p)} style={{ padding:"6px 14px", borderRadius:8, fontSize:13, fontWeight:600, color: fPri === p ? "#0f172a" : "#64748b", background: fPri === p ? "#e2e8f0" : "transparent", transition:"all 0.2s" }}>
-              {p}
             </button>
           ))}
         </div>
       </div>
       
-      <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
+      <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
         {tasks.map((task: any) => {
           const p = proj(task.projectId); 
-          const m = member(task.assigneeId); 
+          const m = getMember(task.assigneeId); 
           const ov = isOverdue(task);
           
           return (
-            <div key={task.id} className="glass-card" onClick={() => openTask(task)} style={{ padding:"16px 20px", display:"flex", alignItems:"center", gap:16, cursor:"pointer", borderLeft:`4px solid ${p?.color || "#4f46e5"}`, opacity: task.status === "Done" ? 0.7 : 1 }}>
-              <div onClick={e => { e.stopPropagation(); moveStatus(task.id, task.status === "Done" ? "To Do" : "Done"); }} style={{ width:24, height:24, borderRadius:"50%", border:`2px solid ${task.status === "Done" ? "#10b981" : "#cbd5e1"}`, background: task.status === "Done" ? "#10b981" : "transparent", display:"flex", alignItems:"center", justifyContent:"center", transition:"all 0.2s" }}>
+            <div key={task.id} onClick={() => openTask(task)} style={{ padding:"16px 20px", display:"flex", alignItems:"center", gap:16, cursor:"pointer", borderBottom:"1px solid rgba(0,0,0,0.06)", opacity: task.status === "Done" ? 0.6 : 1 }} className="sidebar-hover">
+              <div onClick={e => { e.stopPropagation(); moveStatus(task.id, task.status === "Done" ? "To Do" : "Done"); }} style={{ width:20, height:20, borderRadius:4, border:`2px solid ${task.status === "Done" ? "#10b981" : "#cbd5e1"}`, background: task.status === "Done" ? "#10b981" : "transparent", display:"flex", alignItems:"center", justifyContent:"center" }}>
                 {task.status === "Done" && <Check size={14} color="#fff" strokeWidth={3} />}
               </div>
               <div style={{ flex:1 }}>
-                <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:6 }}>
-                  <span style={{ fontSize:15, fontWeight:600, textDecoration: task.status === "Done" ? "line-through" : "none", color: task.status === "Done" ? "#64748b" : "#0f172a" }}>{task.title}</span>
-                  <Badge label={task.priority} color={(P_COLOR as any)[task.priority]} bg={(P_BG as any)[task.priority]} />
-                  <Badge label={task.status} color={(STATUS_COLOR as any)[task.status]} bg={(STATUS_BG as any)[task.status]} />
+                <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:4 }}>
+                  <span style={{ fontSize:15, fontWeight:600, textDecoration: task.status === "Done" ? "line-through" : "none", color: "#37352F" }}>{task.title}</span>
                   {ov && <Badge label="Overdue" color="#ef4444" bg="#fef2f2" />}
                 </div>
-                {!activePid && p && <div style={{ fontSize:12, color:"#64748b", fontWeight:500 }}>{p.name}</div>}
+                <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+                  <Badge label={task.priority} color={(P_COLOR as any)[task.priority]} bg={(P_BG as any)[task.priority]} />
+                  <Badge label={task.status} color={(STATUS_COLOR as any)[task.status]} bg={(STATUS_BG as any)[task.status]} />
+                  {!activePid && p && <div style={{ fontSize:12, color:"#787774", fontWeight:500, display:"flex", alignItems:"center", gap:4 }}><Folder size={12}/>{p.name}</div>}
+                </div>
               </div>
-              <div style={{ display:"flex", alignItems:"center", gap:16 }}>
-                {task.dueDate && <span style={{ fontSize:13, color: ov ? "#ef4444" : "#64748b", fontWeight:500, display:"flex", gap:4, alignItems:"center" }}><Calendar size={14} /> {task.dueDate}</span>}
-                {m && <Avatar m={m} size={32} />}
+              <div style={{ display:"flex", alignItems:"center", gap:24 }}>
+                {task.dueDate && <span style={{ fontSize:12, color: ov ? "#ef4444" : "#787774", fontWeight:500 }}><Calendar size={14} style={{verticalAlign:"middle", marginRight:4}}/> {task.dueDate}</span>}
+                {m && <Avatar m={m} size={28} />}
               </div>
             </div>
           );
@@ -578,40 +644,44 @@ function TasksView({ tasks, fStatus, setFS, fPri, setFP, sort, setSort, isOverdu
   );
 }
 
-function BoardView({ tasks, member, openTask, moveStatus, dragTask, setDrag, isOverdue }: any) {
+function BoardView({ tasks, getMember, openTask, moveStatus, dragTask, setDrag, isOverdue, activePid }: any) {
+  if (!activePid) return <div style={{padding:20}}>Please select a project to view the board.</div>;
+  if (tasks.length === 0) return <EmptyState type="tasks" onAction={() => openTask(null)} />;
+  
   return (
-    <div style={{ display:"flex", gap:20, height:"100%", overflowX:"auto", paddingBottom:20 }}>
+    <div style={{ display:"flex", gap:24, height:"100%", overflowX:"auto", paddingBottom:20 }}>
       {STATUSES.map(st => {
         const col = tasks.filter((t: any) => t.status === st);
         return (
-          <div key={st} onDragOver={e => e.preventDefault()} onDrop={() => { if(dragTask && dragTask.status !== st) moveStatus(dragTask.id, st); setDrag(null); }} style={{ width:320, minWidth:320, background:"rgba(241, 245, 249, 0.7)", borderRadius:16, padding:16, display:"flex", flexDirection:"column", border:"1px solid var(--color-border)" }}>
+          <div key={st} onDragOver={e => e.preventDefault()} onDrop={() => { if(dragTask && dragTask.status !== st) moveStatus(dragTask.id, st); setDrag(null); }} style={{ width:300, minWidth:300, background:"#F7F7F5", borderRadius:8, padding:16, display:"flex", flexDirection:"column" }}>
             <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:16 }}>
               <div style={{ display:"flex", gap:8, alignItems:"center" }}>
-                <span style={{ width:10, height:10, borderRadius:"50%", background: (STATUS_COLOR as any)[st] }} />
-                <span style={{ fontWeight:700, fontSize:15 }}>{st}</span>
+                <span style={{ fontWeight:600, fontSize:13, color:"#787774", textTransform:"uppercase" }}>{st}</span>
+                <span style={{ background:"rgba(0,0,0,0.06)", padding:"2px 8px", borderRadius:20, fontSize:12, fontWeight:600, color:"#37352F" }}>{col.length}</span>
               </div>
-              <span style={{ background:"#e2e8f0", padding:"2px 10px", borderRadius:12, fontSize:12, fontWeight:600, color:"#475569" }}>{col.length}</span>
             </div>
             
             <div style={{ flex:1, overflowY:"auto", display:"flex", flexDirection:"column", gap:12 }}>
               {col.map((task: any) => {
-                const m = member(task.assigneeId);
+                const m = getMember(task.assigneeId);
                 const ov = isOverdue(task);
                 return (
-                  <div key={task.id} draggable onDragStart={() => setDrag(task)} onClick={() => openTask(task)} className="glass-card" style={{ padding:16, cursor:"grab" }}>
+                  <div key={task.id} draggable onDragStart={() => setDrag(task)} onClick={() => openTask(task)} style={{ background:"#fff", border:"1px solid rgba(0,0,0,0.06)", borderRadius:8, padding:16, cursor:"grab", boxShadow:"0 1px 3px rgba(0,0,0,0.04)" }}>
                     <div style={{ display:"flex", gap:6, marginBottom:10 }}>
                        <Badge label={task.priority} color={(P_COLOR as any)[task.priority]} bg={(P_BG as any)[task.priority]} />
                        {ov && <Badge label="Overdue" color="#ef4444" bg="#fef2f2" />}
                     </div>
-                    <div style={{ fontWeight:600, fontSize:14, marginBottom:12, lineHeight:1.4 }}>{task.title}</div>
+                    <div style={{ fontWeight:600, fontSize:14, marginBottom:16, lineHeight:1.4, color:"#37352F" }}>{task.title}</div>
                     <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
-                      {task.dueDate && <span style={{ fontSize:12, color: ov ? "#ef4444" : "#64748b", display:"flex", gap:4, alignItems:"center", fontWeight:500 }}><Calendar size={12} /> {task.dueDate}</span>}
+                      {task.dueDate && <span style={{ fontSize:12, color: ov ? "#ef4444" : "#9CA3AF", display:"flex", gap:4, alignItems:"center", fontWeight:500 }}><Calendar size={12} /> {task.dueDate}</span>}
                       {m && <Avatar m={m} size={24} />}
                     </div>
                   </div>
                 );
               })}
-              <button onClick={() => openTask({ status: st, priority: "Medium" })} style={{ padding:14, border:"2px dashed #cbd5e1", borderRadius:12, background:"transparent", color:"#64748b", fontWeight:600, display:"flex", alignItems:"center", justifyContent:"center", gap:6, transition:"all 0.2s" }}><Plus size={16} /> Add Task</button>
+              <button onClick={() => openTask({ status: st, priority: "Medium" })} style={{ padding:12, borderRadius:8, background:"transparent", color:"#787774", fontWeight:500, fontSize:13, display:"flex", alignItems:"center", gap:6, transition:"background 0.2s", border:"none", cursor:"pointer" }} className="sidebar-hover">
+                <Plus size={16} /> New task
+              </button>
             </div>
           </div>
         );
@@ -620,61 +690,63 @@ function BoardView({ tasks, member, openTask, moveStatus, dragTask, setDrag, isO
   );
 }
 
-function SettingsView({ projects, openProj, delProj, pct, pTasks, user, me }: any) {
+function TeamView({ members, getMember }: any) {
   return (
-    <div className="glass-card" style={{ padding: 40, textAlign: "center", maxWidth: 600, margin: "0 auto" }}>
-       <Settings size={48} color="#4f46e5" style={{ margin: "0 auto 20px" }} />
-       <h2 style={{ fontSize: 24, marginBottom: 10 }}>Workspace Settings</h2>
-       <p style={{ color: "#64748b", marginBottom: 30 }}>Configure your workspace, members, and notification preferences.</p>
-       <button className="btn btn-primary" style={{ padding: "12px 24px" }}>Upgrade to Pro</button>
+    <div>
+      <h3 style={{ fontSize:15, fontWeight:600, marginBottom:24, color:"#37352F" }}>Collaborator Directory</h3>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(280px, 1fr))", gap:20 }}>
+         {members.map((m: any) => (
+           <div key={m.id} style={{ display:"flex", alignItems:"center", gap:16, padding:"20px", border:"1px solid rgba(0,0,0,0.06)", borderRadius:12 }}>
+             <Avatar m={m} size={48} />
+             <div>
+               <div style={{ fontSize:16, fontWeight:600, color:"#37352F" }}>{m.name}</div>
+               <div style={{ fontSize:13, color:"#787774", marginTop:2 }}>{m.email}</div>
+             </div>
+           </div>
+         ))}
+      </div>
     </div>
-  )
+  );
 }
 
+// ══════════════════════════════════════════════════════════════════════
+// MODALS (Notion Overlays)
+// ══════════════════════════════════════════════════════════════════════
 function TaskModal({ data, projects, members, onSave, onDelete, onClose }: any) {
   const [form, setForm] = useState({ ...data, tags: [...(data.tags || [])] });
   const [tagIn, setTagIn] = useState("");
   const F = (k: string, v: any) => setForm((f: any) => ({ ...f, [k]: v }));
 
   return (
-    <Modal title={form.id ? "Edit Task" : "Create New Task"} onClose={onClose} width={600}>
-      <Field label="Task Title" required><input value={form.title} onChange={e => F("title", e.target.value)} placeholder="What needs to get done?" style={{ fontSize: 16, padding: 14 }} /></Field>
-      <Field label="Description"><textarea value={form.description || ""} onChange={e => F("description", e.target.value)} placeholder="Add more details or instructions…" rows={3} style={{ resize: "vertical" }} /></Field>
+    <Modal title={form.id ? "Edit Task" : "New Task"} onClose={onClose} width={600}>
+      <input value={form.title} onChange={e => F("title", e.target.value)} placeholder="Task Title" style={{ fontSize: 24, fontWeight:700, border:"none", borderBottom:"1px solid rgba(0,0,0,0.06)", padding:"0 0 16px", borderRadius:0, marginBottom:24, color:"#37352F" }} />
+      <textarea value={form.description || ""} onChange={e => F("description", e.target.value)} placeholder="Add description..." rows={4} style={{ resize: "vertical", border:"none", background:"#FAFAFA", padding:16, marginBottom:24, fontSize:15 }} />
       
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24 }}>
         <Field label="Project" required>
-          <select value={form.projectId || ""} onChange={e => F("projectId", +e.target.value)}>
+          <select value={form.projectId || ""} onChange={e => F("projectId", +e.target.value)} style={{background:"#FAFAFA", border:"1px solid rgba(0,0,0,0.06)"}}>
             <option value="" disabled>Select project</option>
             {projects.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </Field>
-        <Field label="Status">
-          <select value={form.status} onChange={e => F("status", e.target.value)}>{STATUSES.map(s => <option key={s}>{s}</option>)}</select>
-        </Field>
-        <Field label="Priority">
-          <select value={form.priority} onChange={e => F("priority", e.target.value)}>{PRIORITIES.map(p => <option key={p}>{p}</option>)}</select>
-        </Field>
         <Field label="Assignee">
-          <select value={form.assigneeId || ""} onChange={e => F("assigneeId", +e.target.value || null)}>
+          <select value={form.assigneeId || ""} onChange={e => F("assigneeId", +e.target.value || null)} style={{background:"#FAFAFA", border:"1px solid rgba(0,0,0,0.06)"}}>
             <option value="">Unassigned</option>
             {members.map((m: any) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
         </Field>
-        <Field label="Start date"><input type="date" value={form.startDate || ""} onChange={e => F("startDate", e.target.value)} /></Field>
-        <Field label="Due date"><input type="date" value={form.dueDate || ""} onChange={e => F("dueDate", e.target.value)} /></Field>
+        <Field label="Status">
+          <select value={form.status} onChange={e => F("status", e.target.value)} style={{background:"#FAFAFA", border:"1px solid rgba(0,0,0,0.06)"}}>{STATUSES.map(s => <option key={s}>{s}</option>)}</select>
+        </Field>
+        <Field label="Priority">
+          <select value={form.priority} onChange={e => F("priority", e.target.value)} style={{background:"#FAFAFA", border:"1px solid rgba(0,0,0,0.06)"}}>{PRIORITIES.map(p => <option key={p}>{p}</option>)}</select>
+        </Field>
+        <Field label="Due date"><input type="date" value={form.dueDate || ""} onChange={e => F("dueDate", e.target.value)} style={{background:"#FAFAFA", border:"1px solid rgba(0,0,0,0.06)"}} /></Field>
       </div>
 
-      <Field label="Tags">
-        <div style={{ display: "flex", gap: 10 }}>
-          <input value={tagIn} onChange={e => setTagIn(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); const v = tagIn.trim().toLowerCase(); if (v && !form.tags.includes(v)) F("tags", [...form.tags, v]); setTagIn(""); } }} placeholder="Type a tag and press Enter" />
-        </div>
-        {form.tags.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>{form.tags.map((t: string) => <Pill key={t} label={t} onRemove={() => F("tags", form.tags.filter((x: any) => x !== t))} />)}</div>}
-      </Field>
-
-      <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, paddingTop: 24, marginTop: 12, borderTop: "1px solid var(--color-border)" }}>
-        {form.id && <button type="button" className="btn btn-danger" onClick={() => onDelete(form.id)} style={{ marginRight: "auto" }}>Delete Task</button>}
-        <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-        <button type="button" className="btn btn-primary" onClick={() => onSave(form)}>Save Changes</button>
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, paddingTop: 24, marginTop: 12, borderTop: "1px solid rgba(0,0,0,0.06)" }}>
+        {form.id && <button type="button" className="btn btn-danger" onClick={() => onDelete(form.id)} style={{ marginRight: "auto" }}>Delete</button>}
+        <button type="button" className="btn btn-primary" onClick={() => onSave(form)}>Save</button>
       </div>
     </Modal>
   );
@@ -685,20 +757,68 @@ function ProjModal({ data, onSave, onDelete, onClose }: any) {
   const F = (k: string, v: any) => setForm((f: any) => ({ ...f, [k]: v }));
 
   return (
-    <Modal title={form.id ? "Edit Project Details" : "Create New Project"} onClose={onClose} width={500}>
-      <Field label="Project Name" required><input value={form.name || ""} onChange={e => F("name", e.target.value)} placeholder="e.g. Q4 Marketing Campaign" style={{ fontSize: 16, padding: 14 }} /></Field>
-      <Field label="Project Color">
+    <Modal title={form.id ? "Project Settings" : "Create Workspace"} onClose={onClose} width={500}>
+      <Field label="Workspace Name" required><input value={form.name || ""} onChange={e => F("name", e.target.value)} placeholder="e.g. Acme Roadmap" style={{ fontSize: 16, padding: 14 }} /></Field>
+      <Field label="Description"><textarea value={form.description || ""} onChange={e => F("description", e.target.value)} placeholder="What's this workspace about?" rows={3} style={{ resize: "vertical" }} /></Field>
+      
+      <Field label="Accent Color">
         <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
           {PROJ_COLORS.map(c => (
-            <div key={c} onClick={() => F("color", c)} style={{ width: 32, height: 32, borderRadius: "50%", background: c, cursor: "pointer", border: `3px solid ${form.color === c ? "#0f172a" : "transparent"}`, transition: "all 0.2s", transform: form.color === c ? "scale(1.1)" : "scale(1)" }} />
+            <div key={c} onClick={() => F("color", c)} style={{ width: 28, height: 28, borderRadius: 4, background: c, cursor: "pointer", border: `2px solid ${form.color === c ? "#0f172a" : "transparent"}`, transition: "all 0.2s", transform: form.color === c ? "scale(1.15)" : "scale(1)" }} />
           ))}
         </div>
       </Field>
-      <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, paddingTop: 24, marginTop: 12, borderTop: "1px solid var(--color-border)" }}>
-        {form.id && <button type="button" className="btn btn-danger" onClick={() => onDelete(form.id)} style={{ marginRight: "auto" }}>Delete Project</button>}
-        <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-        <button type="button" className="btn btn-primary" onClick={() => onSave(form)}>Save Project</button>
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, paddingTop: 24, marginTop: 16, borderTop: "1px solid rgba(0,0,0,0.06)" }}>
+        {form.id && <button type="button" className="btn btn-danger" onClick={() => onDelete(form.id)} style={{ marginRight: "auto" }}>Delete</button>}
+        <button type="button" className="btn btn-primary" onClick={() => onSave(form)}>Initialize</button>
       </div>
     </Modal>
   );
+}
+
+function InviteModal({ project, onInvite, onClose, members, getMember }: any) {
+  const [email, setEmail] = useState("");
+  const [msg, setMsg] = useState("");
+
+  const submit = () => {
+    if (!email.includes("@")) return setMsg("Enter a valid email.");
+    const err = onInvite(project.id, email);
+    if (err) setMsg(err);
+    else { setMsg("Contributor added successfully!"); setEmail(""); }
+  };
+
+  return (
+    <Modal title={`Share "${project.name}"`} onClose={onClose} width={450}>
+       <p style={{ fontSize:14, color:"#787774", marginBottom:24 }}>
+          Invite anyone with a ProjectOS Pro account to collaborate on this workspace.
+       </p>
+       
+       <div style={{ display:"flex", gap:12, marginBottom:24 }}>
+          <input value={email} onChange={e => setEmail(e.target.value)} placeholder="Email of existing user" style={{ flex:1 }} />
+          <button className="btn btn-primary" onClick={submit}>Invite</button>
+       </div>
+
+       {msg && <div style={{ fontSize:13, color: msg.includes("success") ? "#10b981" : "#ef4444", marginBottom:24 }}>{msg}</div>}
+       
+       <h4 style={{ fontSize:13, fontWeight:600, color:"#9CA3AF", marginBottom:12 }}>CURRENT COLLABORATORS</h4>
+       <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
+          <div style={{ display:"flex", alignItems:"center", gap:12 }}>
+            <Avatar m={getMember(project.ownerId)} size={32} />
+            <div>
+               <div style={{ fontSize:14, fontWeight:500 }}>{getMember(project.ownerId)?.name} <span style={{fontSize:11, background:"#e0e7ff", color:"#4f46e5", padding:"2px 6px", borderRadius:4, marginLeft:8}}>Owner</span></div>
+            </div>
+          </div>
+          {project.collaboratorIds?.map((id: number) => {
+            const m = getMember(id);
+            if (!m) return null;
+            return (
+              <div key={id} style={{ display:"flex", alignItems:"center", gap:12 }}>
+                <Avatar m={m} size={32} />
+                <div style={{ fontSize:14, fontWeight:500 }}>{m.name}</div>
+              </div>
+            );
+          })}
+       </div>
+    </Modal>
+  )
 }
